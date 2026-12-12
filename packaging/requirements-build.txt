@@ -1,13 +1,28 @@
-# Build-only dependencies. NOT runtime deps — see requirements.txt.
-# Nothing here is imported by the app; these exist to freeze it with "PyInstaller".
+# Build and desktop-shell dependencies. See requirements.txt for the core app.
+#
+# pyinstaller freezes the app. The other three are imported at runtime by the
+# desktop build, but each is optional in a source checkout:
+#   pywebview        -- run_app.py's native window; falls back to the browser.
+#   psutil           -- process housekeeping in the launcher.
+#   llama-cpp-python -- the built-in GGUF backend (carescribe.core.backends);
+#                       absent, generation falls back to Ollama or cloud.
+#
+# Pinned to the versions verified together on 2026-09-27: the full test suite,
+# pip-audit clean, and the shipped Phi-3.5 Q4_K_M model loading and generating.
+# The previous pins had drifted from any working environment:
+#   pywebview==5.0.2         does not exist on PyPI, so this file could not be
+#                            installed at all on a fresh machine;
+#   llama-cpp-python==0.2.39 predates Phi-3 support in llama.cpp, so even with
+#                            that fixed it could not load the model this app
+#                            ships.
 
 pyinstaller==6.21.0
 pyinstaller-hooks-contrib==2026.6
-pywebview==5.0.2
-psutil==6.0.0
-llama-cpp-python==0.2.39
+pywebview==6.2.1
+psutil==7.2.2
+llama-cpp-python==0.3.34
 
 # The CPU wheel index is required for building on Windows:
 # https://abetlen.github.io/llama-cpp-python/whl/cpu
-# This package is optional — the app degrades to Ollama / download-on-first-run if it is absent,
-# and carescribe.spec already guards its collect_all.
+# carescribe.spec already guards its collect_all, so an absent optional package
+# is skipped rather than failing the build.

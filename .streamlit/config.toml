@@ -1,4 +1,8 @@
 # CareScribe — privacy-first Streamlit configuration.
+#
+# This file ships inside the desktop build, so it is written for a clinician's
+# machine, not a developer's. To get auto-rerun while editing from source:
+#     streamlit run carescribe/app.py --server.runOnSave true --server.fileWatcherType auto
 
 [browser]
 # Disable Streamlit's usage statistics. No telemetry leaves this machine.
@@ -10,16 +14,29 @@ address = "127.0.0.1"
 headless = false
 # Uploaded clinical documents can be large; 50MB is plenty and bounds memory.
 maxUploadSize = 50
-# Re-run automatically when a source file changes.
-runOnSave = true
+# A frozen install never changes its own source, so there is nothing to watch.
+# These were `runOnSave = true` with the default watcher: a development setting
+# that shipped, leaving a file watcher running on every clinician's machine.
+runOnSave = false
+fileWatcherType = "none"
+
+[client]
+# An exception message can quote the document it failed on, and Streamlit's
+# default ("full") prints the message and traceback into the page. "none" shows
+# a generic message in the browser; the detail still goes to the console, and
+# app.py's own boundary logs it and shows a calm, text-free error instead.
+showErrorDetails = "none"
+# Hide the rerun / clear-cache / deploy developer menu.
+toolbarMode = "viewer"
 
 [runner]
 magicEnabled = false
 
 [theme]
-# CareScribe visual identity — a calm, minimal clinical surface modelled on the
-# medgpt1.1 reference UI. The rest of the styling is injected as CSS by app.py
-# (_inject_app_css): card layout, typography scale, component state vocabulary.
+# CareScribe visual identity. Streamlit's theme reaches only these tokens; the
+# rest -- type scale, cards, tabs, component states -- is the stylesheet in
+# carescribe/ui/theme.py, checked against the live DOM by
+# packaging/check_theme_dom.py.
 base = "light"
 primaryColor = "#4f46e5"
 backgroundColor = "#ffffff"

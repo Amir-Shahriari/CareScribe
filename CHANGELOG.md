@@ -5,7 +5,41 @@ This project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Security
+
+- **Dependencies upgraded to clear 66 known vulnerabilities.** The serious one:
+  pdfminer.six, which reads every PDF you load, ran arbitrary code from a
+  crafted PDF (CVE-2025-64512). Also pypdf (41 advisories), Pillow (18),
+  Streamlit (2, one specific to Windows hosts) and cryptography (3).
+  `pip-audit -r requirements.txt` now reports none. Security floors are pinned
+  for the parsing libraries CareScribe does not import directly, so a later
+  upgrade of something else cannot quietly bring an old version back.
+- `presidio-anonymizer` is removed. Nothing used it, and it held `cryptography`
+  below the release that fixes its advisories.
+- Streamlit no longer prints exception details into the page. An error message
+  can quote the document it failed on; the detail now goes to the log only.
+
 ### Fixed
+
+- **The step cards and tabs keep their design on the new Streamlit.** The
+  upgrade renamed parts of the page the styling relied on, so every card lost
+  its shape and the tabs became a plain underlined bar — with nothing reporting
+  a problem. Found by rendering the app and checking every style rule against
+  what actually appears.
+- **Large documents no longer slow de-identification to a crawl.** A document
+  with many dates took time proportional to the *square* of its length; a 36 KB
+  file took 1.75 s and a 144 KB one would have taken about 28 s. It is now
+  linear — 93 ms and 375 ms — with identical output on every test document.
+- De-identification: a name is now redacted when the line starts with a bullet
+  or list number (`- Patient: …`, `1. Next of kin: …`), when fields are
+  separated by `;` or `/`, when the name has an accented initial (`Åström`,
+  `Łukasz`, `Élodie`), and when a bracketed title comes first (`(Mrs) …`). Each
+  previously left the name in place.
+- The build instructions install pinned versions. The previous build pins named
+  a version of pywebview that does not exist, and a llama-cpp-python too old to
+  load the model CareScribe ships.
+- The desktop build no longer runs a development file watcher.
+
 
 - **Two people signed in at once could file into each other's patient folders.**
   The active account was held in a process-wide variable, but Streamlit serves

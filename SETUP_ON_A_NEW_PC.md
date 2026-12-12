@@ -109,12 +109,26 @@ Copy the project folder over, then open Command Prompt in it and run:
 ```bat
 python -m pip install -r requirements.txt
 python -m spacy download en_core_web_lg
-python -m pip install pywebview pyinstaller psutil pillow
-python -m pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+python -m pip install -r packaging/requirements-build.txt --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 ```
 
 The spaCy model is ~600 MB and the rest a few hundred more. This needs internet
 and takes a while.
+
+Install from the two files, not package by package. Both are pinned to versions
+verified together — the test suite, `pip-audit` clean, and the shipped model
+loading and generating. An unpinned `pip install pywebview` gets whatever is
+newest that day, which is not what was tested.
+
+> **Check for known vulnerabilities** before building anything you will hand
+> to someone else:
+> ```bat
+> python -m pip install pip-audit
+> python -m pip_audit -r requirements.txt
+> ```
+> It should report *No known vulnerabilities found*. This app parses PDFs and
+> Word files people give it, so the parsing libraries matter: pdfminer.six
+> before 20251230 runs arbitrary code from a crafted PDF (CVE-2025-64512).
 
 > **`llama-cpp-python` fails to install?** On Windows it will try to compile from
 > source and hit the 260-character path limit. The `--extra-index-url` above

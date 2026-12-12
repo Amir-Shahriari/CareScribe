@@ -108,12 +108,11 @@ CSS = f"""
 /* ---------- typography ---------- */
 html, body, [data-testid="stAppViewContainer"], .stApp,
 button, input, textarea, select, [data-testid="stMarkdownContainer"],
-h1, h2, h3, h4, h5, h6, [data-testid="stHeadingContainer"] {{
+h1, h2, h3, h4, h5, h6, [data-testid="stHeading"] {{
   font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
   -webkit-font-smoothing: antialiased;
 }}
-code, kbd, pre, [data-testid="stCode"] *, .stCode *,
-[data-testid="stCodeBlock"] *, .cs-mono {{
+code, kbd, pre, [data-testid="stCode"] *, .stCode *, .cs-mono {{
   font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace !important;
   font-feature-settings: "ss01";
 }}
@@ -142,7 +141,7 @@ code, kbd, pre, [data-testid="stCode"] *, .stCode *,
 .cs-hero__title {{ overflow-wrap: anywhere; }}
 
 /* strip Streamlit's dev chrome — this ships as a local clinical tool */
-[data-testid="stDecoration"], [data-testid="stToolbar"], [data-testid="stStatusWidget"] {{ display: none; }}
+[data-testid="stToolbar"], [data-testid="stStatusWidget"] {{ display: none; }}
 [data-testid="stHeader"] {{ background: transparent; border-bottom: 0; height: 0; }}
 
 /* the built-in st.title is replaced by components.hero(); keep it tidy if used */
@@ -222,13 +221,20 @@ code, kbd, pre, [data-testid="stCode"] *, .stCode *,
 /* ---------- cards: one per numbered step ----------
    Only the step containers opened in main() carry a `.cs-card` marker as their
    first child; scoping to that keeps the treatment off Streamlit's own border
-   wrappers (the sidebar shell, the file-uploader, the main block wrapper). */
+   wrappers (the sidebar shell, the file-uploader, the main block wrapper).
+   Streamlit 1.64 moved the border off `stVerticalBlockBorderWrapper` (which no
+   longer exists) onto the container's own `stVerticalBlock`, and wraps markdown
+   in a `<p>`. The old selectors matched nothing, so every step card fell back to
+   Streamlit's 8px default with no depth -- silently, because a selector that
+   matches nothing is not an error. `packaging/check_theme_dom.py` catches it.
+   The child combinators are deliberate: a looser `:has(.cs-card)` would also
+   match an ancestor that merely contains a card, and hide or restyle it. */
 .cs-card {{ display: none; }}
-[data-testid="stElementContainer"]:has(> div > [data-testid="stMarkdownContainer"] > .cs-card) {{
+[data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .cs-card) {{
   display: none;
 }}
-[data-testid="stVerticalBlockBorderWrapper"]:has(
-  > div > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:first-child .cs-card
+[data-testid="stVerticalBlock"]:has(
+  > [data-testid="stElementContainer"]:first-child > [data-testid="stMarkdown"] .cs-card
 ) {{
   background: var(--cs-surface);
   border: 1px solid var(--cs-border) !important;
@@ -254,7 +260,7 @@ code, kbd, pre, [data-testid="stCode"] *, .stCode *,
 [data-testid="stAppViewContainer"] hr {{ margin: 1.5rem 0; border-color: var(--cs-line); }}
 
 [data-testid="stText"], .stText {{ color: var(--cs-ink); }}
-[data-testid="stCode"], pre, [data-testid="stCodeBlock"] {{
+[data-testid="stCode"], pre {{
   border: 1px solid var(--cs-border) !important;
   border-radius: var(--cs-radius-sm) !important;
   background: var(--cs-inset) !important;
@@ -381,7 +387,7 @@ code, kbd, pre, [data-testid="stCode"] *, .stCode *,
 
 /* ---------- inputs ---------- */
 [data-testid="stTextInput"] input, [data-testid="stTextArea"] textarea,
-[data-testid="stNumberInput"] input, [data-baseweb="select"] > div {{
+[data-testid="stNumberInput"] input, [data-testid="stSelectbox"] [role="group"] {{
   border-radius: var(--cs-radius-sm) !important;
   border-color: var(--cs-border) !important;
   background: var(--cs-surface) !important;
@@ -393,19 +399,25 @@ code, kbd, pre, [data-testid="stCode"] *, .stCode *,
 }}
 
 /* ---------- tabs: a segmented pill ---------- */
-[data-baseweb="tab-list"] {{
+[data-testid="stTabs"] [role="tablist"] {{
   background: var(--cs-panel-alt); border-radius: 10px; padding: 4px; gap: 4px;
-  border-bottom: 0; display: inline-flex;
+  border-bottom: 0; display: inline-flex !important; width: fit-content !important;
+  /* a flex item: width alone loses to the parent's cross-axis stretch */
+  align-self: flex-start !important;
 }}
-[data-baseweb="tab"] {{
+/* 1.64 draws the selection as an underline -- a react-aria indicator element
+   plus a 2px rule on the list's ::after. The pill carries the selection here, so
+   both would be a second, competing signal. */
+[data-testid="stTabs"] [role="tablist"]::after,
+[data-testid="stTabs"] .react-aria-SelectionIndicator {{ display: none !important; }}
+[data-testid="stTab"] {{
   border-radius: 8px; padding: 0.4rem 1rem;
   font-size: 0.88rem; font-weight: 550; color: var(--cs-muted);
   transition: background .15s var(--cs-ease), color .15s var(--cs-ease), box-shadow .15s var(--cs-ease);
 }}
-[data-baseweb="tab"][aria-selected="true"] {{
+[data-testid="stTab"][aria-selected="true"] {{
   background: #fff; color: var(--cs-ink); box-shadow: 0 1px 3px rgba(0,0,0,.09);
 }}
-[data-baseweb="tab-highlight"], [data-baseweb="tab-border"] {{ display: none; }}
 
 /* ---------- expanders, alerts, dataframe, dropzone ---------- */
 [data-testid="stExpander"] details {{

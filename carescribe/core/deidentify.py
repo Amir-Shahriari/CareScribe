@@ -520,7 +520,12 @@ _KINSHIP = (
 
 # Labelled identity fields. The value is whatever follows the label on that line,
 # which is exactly where a field value ends — the property NER does not know.
-_NAME_VALUE = r"([A-Z][\w'’\-]*(?:[ ][A-Z][\w'’\-]*){0,3})"
+_NAME_VALUE = r"([A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u017F][\w'’\-]*(?:[ ][A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u017F][\w'’\-]*){0,3})"
+# Capitals include Latin-1 and Latin Extended-A. `[A-Z]` stopped a name at its
+# first non-ASCII initial -- "Patient: Björn Åström" and "Patient: Łukasz Nowak"
+# matched nothing and rode out whole. The patterns run under IGNORECASE, and
+# Python only case-folds ASCII across a range like A-Z, so the accented
+# capitals have to be named.
 # The separator between name parts is exactly ONE space. It was `[ \t]+`,
 # which let a value run straight across a column gap: "Worker: Jonathan Blake
 #    Claim No: 22/1234" captured "Jonathan Blake   Claim". Two spaces, or a
@@ -545,8 +550,11 @@ _NAME_VALUE = r"([A-Z][\w'’\-]*(?:[ ][A-Z][\w'’\-]*){0,3})"
 # a column gap (two or more spaces, or a tab), and whitespace followed by the
 # next "Label:". _NAME_VALUE is greedy and the end-of-line alternative is tried
 # first, so a name that itself contains a double space is still taken in full.
+# `;` `/` `]` `}` end a value too: "Patient: Jonathan Blake; DOB: ...; NHS: ..."
+# is how a delimited export writes a record, and it redacted the DOB and NHS
+# number while the name beside them survived.
 _VALUE_END = (
-    r"(?=[ \t]*(?:$|[(,|\-–—])"
+    r"(?=[ \t]*(?:$|[(,|;/\]}\-–—])"
     r"|[ \t]{2,}|\t"
     r"|[ \t]+[A-Za-z][\w'’\-]*(?:[ \t]+[A-Za-z][\w'’\-]*){0,2}[ \t]*:)"
 )
@@ -554,11 +562,21 @@ _VALUE_END = (
 # A single space then another capitalised word: the value the rule just matched
 # is the front of a longer name, not the whole of one. Two or more spaces, or a tab, is a
 # column gap and means the field ended -- neither is matched here.
-_NAME_CONTINUES = re.compile(r"[ ][A-Z][\w'\u2019\-]")
+_NAME_CONTINUES = re.compile(r"[ ][A-Z\u00C0-\u00D6\u00D8-\u00DE\u0100-\u017F][\w'\u2019\-]")
+
+
+# A bullet or list number before a label. "- Patient: Jonathan Blake" and
+# "1. Patient: ..." are how a referral lists its facts, and the start-of-line
+# anchor let the marker hide the label entirely -- the whole line rode out.
+_LIST_MARKER = r"(?:[-*\u2022\u00b7\u25aa\u25e6\u2023\u2043]|\d{1,3}[.)])?[ \t]*"
+
+# A bracketed title ahead of the name, "Patient: (Mrs) Jonathan Blake". The
+# value has to start with a capital, so the bracket stopped the match cold.
+_PAREN_TITLE = r"(?:\((?:Mr|Mrs|Ms|Miss|Mx|Master|Dr|Prof)\.?\)[ \t]*)?"
 
 
 PATIENT_LINE = re.compile(
-    r"^[ \t]*(?:Patient(?:[ \t]+name)?|Client(?:[ \t]+name)?|Service[ \t]+user|"
+    r"^[ \t]*" + _LIST_MARKER + r"(?:Patient(?:[ \t]+name)?|Client(?:[ \t]+name)?|Service[ \t]+user|"
     # "Full name" and a bare "Name" are what an intake form and a clinic letter
     # header call the same field; "Worker" is the WorkCover term for the injured
     # person, who on a workers-compensation certificate is the patient.
@@ -566,7 +584,7 @@ PATIENT_LINE = re.compile(
     # A bare "Name" is safe only because the label must start the line: "Drug
     # name: Sertraline" and "File name: report.docx" begin with another word and
     # are not matched.
-    r"Resident|Referral[ \t]+for|Full[ \t]+name|Name|Worker)[ \t]*:[ \t]*"
+    r"Resident|Referral[ \t]+for|Full[ \t]+name|Name|Worker)[ \t]*:[ \t]*" + _PAREN_TITLE
     # The value ends at the name, not at the end of the line. A record writes
     # "Client: Jordan Elliot Whitfield (DOB 12/04/1985, Medicare 2934 5671 0)",
     # and the old "$" anchor meant the trailing details defeated the whole rule
@@ -590,9 +608,9 @@ PATIENT_LINE = re.compile(
 # "People who can help" and "Support person" are the strengths-based phrasings
 # of the same field; both appear in sample_documents/ naming the same spouse.
 RELATIVE_LINE = re.compile(
-    rf"^[ \t]*(?:Next[ \t]+of[ \t]+kin|NOK|Emergency[ \t]+contact|Carer|"
+    rf"^[ \t]*{_LIST_MARKER}(?:Next[ \t]+of[ \t]+kin|NOK|Emergency[ \t]+contact|Carer|"
     rf"Nearest[ \t]+relative|People[ \t]+who[ \t]+can[ \t]+help|"
-    rf"Support[ \t]+person|{_KINSHIP})[ \t]*:[ \t]*" + _NAME_VALUE
+    rf"Support[ \t]+person|{_KINSHIP})[ \t]*:[ \t]*" + _PAREN_TITLE + _NAME_VALUE
     + _VALUE_END,
     re.IGNORECASE | re.MULTILINE,
 )
@@ -611,7 +629,7 @@ _PERSON_TITLE = r"(?:Mr|Mrs|Ms|Miss|Mx|Master|Dr|Prof)"
 # flag applied globally, "Referral for medication review" matches _NAME_VALUE in
 # full. Hence the scoped (?i:Re).
 RE_LINE = re.compile(
-    r"^[ \t]*(?i:Re)[ \t]*:[ \t]*(?:" + _PERSON_TITLE + r"\.?[ \t]+)?"
+    r"^[ \t]*" + _LIST_MARKER + r"(?i:Re)[ \t]*:[ \t]*(?:" + _PERSON_TITLE + r"\.?[ \t]+)?"
     + _NAME_VALUE + _VALUE_END,
     re.MULTILINE,
 )
@@ -1135,6 +1153,13 @@ _DATE_RANGE_TAIL = re.compile(
 )
 
 
+# The longest line-start-to-date run a labelled date field can have. The real
+# ones are short -- "Certificate period (WorkCover): 05/03/2026 to " is under 50
+# characters -- so this is generous; it exists to stop an unbounded scan, not to
+# decide anything a real label would come near.
+_LABEL_PREFIX_MAX = 256
+
+
 def _is_labelled_date_field(text: str, start: int) -> bool:
     """True if the date sits in a labelled field ("Admission date: 11 May 2026").
 
@@ -1142,7 +1167,19 @@ def _is_labelled_date_field(text: str, start: int) -> bool:
     labelled range, so both ends of "Certificate period: <date> to <date>" are
     anchored, not just the first.
     """
-    line_start, _ = _line_bounds(text, start)
+    # Both label patterns are anchored at the start of the line AND at the
+    # colon, so a line that runs further than any label could before the date is
+    # not a label field. Deciding that without reading the line matters: the
+    # wrapped-text pass flattens the document to a single line, so the "line"
+    # before a date was the whole document up to it, sliced and regex-scanned
+    # once per date -- O(n^2). A 36 KB file of dated lines took 1.75 s, and this
+    # runs on whatever a clinician uploads. The newline search is windowed for
+    # the same reason.
+    window_start = max(0, start - _LABEL_PREFIX_MAX - 1)
+    newline = text.rfind("\n", window_start, start)
+    if newline == -1 and window_start > 0:
+        return False
+    line_start = newline + 1
     prefix = text[line_start:start]
     if _DATE_FIELD_LABEL.match(prefix) or _COVER_PERIOD_LABEL.match(prefix):
         return True
@@ -1783,7 +1820,7 @@ _RELATIVE_HEADING = re.compile(
 )
 
 _PATIENT_LABEL = re.compile(
-    r"^[ \t]*(?:Patient(?:\s+name)?|Name|Client(?:\s+name)?|Resident|"
+    r"^[ \t]*" + _LIST_MARKER + r"(?:Patient(?:\s+name)?|Name|Client(?:\s+name)?|Resident|"
     r"Service\s+user|Referral\s+for|Regarding|Re)[ \t]*:[ \t]*",
     re.IGNORECASE,
 )
@@ -1791,7 +1828,7 @@ _PATIENT_LABEL = re.compile(
 # A labelled relative field. Explicit and unambiguous, unlike the kinship
 # heuristics, so it is checked straight after the patient label.
 _RELATIVE_LABEL = re.compile(
-    rf"^[ \t]*(?:Next\s+of\s+kin|NOK|Emergency\s+contact|Carer|Nearest\s+relative|"
+    rf"^[ \t]*{_LIST_MARKER}(?:Next\s+of\s+kin|NOK|Emergency\s+contact|Carer|Nearest\s+relative|"
     rf"{_KINSHIP})[ \t]*:[ \t]*",
     re.IGNORECASE,
 )
@@ -1803,10 +1840,22 @@ def _line_bounds(text: str, index: int) -> tuple[int, int]:
     return start, (len(text) if end == -1 else end)
 
 
+# How far back to read for a NEXT OF KIN heading. Three lines of any real
+# document fit comfortably; this only stops the scan being the whole text.
+_HEADING_LOOKBACK = 4000
+
+
 def _under_relative_heading(text: str, start: int) -> bool:
     """True if ``start`` sits within three lines of a NEXT OF KIN-style heading."""
     line_start, _ = _line_bounds(text, start)
-    head = text[:line_start].splitlines()
+    # Only the three lines above matter, but this split the ENTIRE text before
+    # the span, once per span -- quadratic on a long document. Read a bounded
+    # window instead, and drop its first line if the window cut into it, so a
+    # heading is never "seen" in the middle of a line.
+    window_start = max(0, line_start - _HEADING_LOOKBACK)
+    head = text[window_start:line_start].splitlines()
+    if window_start > 0 and text[window_start - 1] not in "\r\n":
+        head = head[1:]
     for line in reversed(head[-3:]):
         if _RELATIVE_HEADING.match(line):
             return True

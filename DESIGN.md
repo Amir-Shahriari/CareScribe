@@ -112,3 +112,36 @@ No remote asset of any kind — no CDN font, no hosted icon, no tracking pixel.
 No gradient text, no glass-as-decoration, no coloured `border-left` above 1px,
 no zero-blur block shadow, no numbered `01 / 02` eyebrows (the tracker carries
 the sequence), no unicode glyph standing in for an icon.
+
+## Streamlit coupling — check after every upgrade
+
+The stylesheet targets Streamlit's private DOM by `data-testid`, which changes
+between releases without notice. A selector that matches nothing is not an
+error, so a Streamlit upgrade can strip the design with the test suite green:
+1.41 → 1.64 removed `stVerticalBlockBorderWrapper` (every step card fell back to
+Streamlit's flat 8px default) and replaced BaseWeb tabs (the segmented pill
+became an underlined bar).
+
+After any upgrade, run
+
+```
+python packaging/check_theme_dom.py --shot theme.png
+```
+
+It serves `packaging/theme_specimen.py` — every widget the theme styles — in
+headless Edge or Chrome at the app's real 1400×920 window, waits for Streamlit to
+actually render, and runs each Streamlit-coupled selector through
+`querySelectorAll`. It exits non-zero on any selector that matches nothing. Then
+look at the screenshot: a selector can match and still look wrong.
+
+The 1.64 structure the theme is written against:
+
+| thing | selector |
+|---|---|
+| a step card | `[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"]:first-child > [data-testid="stMarkdown"] .cs-card)` — the border is on the container's own block now, and markdown wraps the marker in a `<p>` |
+| tabs | `[data-testid="stTabs"] [role="tablist"]` › `[data-testid="stTab"][aria-selected]`; the selection underline is a `.react-aria-SelectionIndicator` plus a `::after` on the list, both hidden |
+| headings / code | `stHeading`, `stCode` |
+| select | `[data-testid="stSelectbox"] [role="group"]` |
+
+`tests/test_shipped_config.py` is the cheap guard that the ids 1.64 removed do
+not come back; it cannot tell you the page looks right.

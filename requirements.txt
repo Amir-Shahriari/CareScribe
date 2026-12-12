@@ -3,15 +3,31 @@
 # Everything here runs locally on the CPU. No cloud SDKs, no telemetry clients,
 # no API keys. The de-identification stage makes no network calls at all.
 
-streamlit==1.41.1
+streamlit==1.64.0
 
 # Backs st.data_editor's identifier table (streamlit pulls it in anyway;
 # pinned here because app.py imports it directly).
 pandas==2.2.3
 
 # Document ingestion
-pdfplumber==0.11.5
-pypdf==5.1.0
+pdfplumber==0.11.10
+pypdf==6.19.0
+
+# Security floors for transitive dependencies. These are not imported directly,
+# but they parse or decode untrusted input, and the packages that pull them in
+# allow versions with known advisories:
+#   pdfminer.six < 20251230  -- CVE-2025-64512: arbitrary code execution from a
+#                               crafted PDF (a pickle load in CMapDB). pdfplumber
+#                               0.11.10 pins the fixed 20260107; stated here so a
+#                               pdfplumber bump cannot silently walk it back.
+#   pillow < 12.3.0          -- 18 image-decoding advisories; pdfplumber only
+#                               requires >=12.2.0.
+#   cryptography < 50.0.0    -- X.509/PKCS7 advisories; used by pdfminer to
+#                               decrypt encrypted PDFs.
+# Verified with `pip-audit -r requirements.txt` -> no known vulnerabilities.
+pdfminer.six>=20251230
+pillow>=12.3.0
+cryptography>=50.0.1
 python-docx==1.1.2
 
 # ---------------------------------------------------------------------------
@@ -23,7 +39,8 @@ python-docx==1.1.2
 # structured regex layer alone if neither model is present.
 # ---------------------------------------------------------------------------
 presidio-analyzer==2.2.364
-presidio-anonymizer==2.2.364
+# presidio-anonymizer was removed: nothing imports it, and its only effect was
+# to pin cryptography below the release that fixes three advisories.
 spacy==3.8.14
 
 # Tests

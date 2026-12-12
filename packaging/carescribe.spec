@@ -64,7 +64,7 @@ for package in (
 
 # Streamlit reads its own version, and its dependencies', from metadata.
 for dist in (
-    "streamlit", "spacy", "presidio-analyzer", "presidio-anonymizer",
+    "streamlit", "spacy", "presidio-analyzer",
     "python-docx", "pdfplumber", "pypdf", "pandas", "altair", "numpy",
     "llama-cpp-python", "pywebview", "psutil",
 ):
